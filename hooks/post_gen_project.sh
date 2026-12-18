@@ -105,10 +105,19 @@ fi
 # Make initial commit (with safety mechanism for pre-commit hooks)
 echo "📝 Making initial commit..."
 
+# `pre-commit autoupdate` above may have pulled a newer formatter (e.g. ruff)
+# than the template files were formatted with. Let the hooks rewrite the files
+# once before committing, so the first `git commit` is not rejected for
+# "files were modified by this hook". Hooks need files in the index to see
+# them, hence the `git add`. A hook that genuinely fails is still handled below.
+git add .
+pre-commit run --all-files || true
+
 # Function to attempt git commit with retry logic
 commit_with_retry() {
     local max_attempts=3
     local attempt=1
+    local choice
 
     while [ $attempt -le $max_attempts ]; do
         echo "Attempt $attempt of $max_attempts..."
@@ -116,51 +125,69 @@ commit_with_retry() {
         if git add . && git commit -m "Initial commit"; then
             echo "✅ Initial commit successful!"
             return 0
-        else
-            echo ""
-            echo "❌ Commit failed on attempt $attempt"
-            echo ""
-            echo "This is likely due to pre-commit hooks failing (e.g., pydoclint, ruff, etc.)"
-            echo "The error output above shows which checks failed."
-            echo ""
-
-            if [ $attempt -lt $max_attempts ]; then
-                echo "Would you like to:"
-                echo "1) Fix the issues and retry"
-                echo "2) Skip this commit and handle manually later"
-                echo "3) Force commit (not recommended)"
-                echo ""
-                read -p "Choose option (1/2/3): " -n 1 -r
-                echo ""
-
-                case $REPLY in
-                    1)
-                        echo "Please fix the issues above and press Enter to retry..."
-                        read -r
-                        ;;
-                    2)
-                        echo "⏭️  Skipping commit. You can run 'git commit -m \"Initial commit\"' manually later."
-                        return 0
-                        ;;
-                    3)
-                        echo "⚠️  Force committing (bypassing pre-commit hooks)..."
-                        git commit -m "Initial commit" --no-verify
-                        echo "✅ Force commit successful!"
-                        return 0
-                        ;;
-                    *)
-                        echo "Invalid option. Retrying..."
-                        ;;
-                esac
-            else
-                echo "❌ All attempts failed. Please fix the issues manually and run:"
-                echo "   git add ."
-                echo "   git commit -m \"Initial commit\""
-                return 1
-            fi
-
-            attempt=$((attempt + 1))
         fi
+
+        echo ""
+        echo "❌ Commit failed on attempt $attempt"
+        echo ""
+        echo "This is likely due to pre-commit hooks failing (e.g., pydoclint, ruff, etc.)"
+        echo "The error output above shows which checks failed."
+        echo ""
+
+        # No terminal to prompt on (e.g. `pyds project init` from an agent, or
+        # cookiecutter with stdin closed). Apply whatever the hooks want to
+        # rewrite and retry once. If it still fails, keep the generated project
+        # and tell the user how to finish by hand instead of aborting, because
+        # a non-zero exit makes cookiecutter delete the project directory.
+        if [ ! -t 0 ]; then
+            if [ $attempt -eq 1 ]; then
+                echo "ℹ️  Non-interactive mode: applying hook fixes and retrying once..."
+                pre-commit run --all-files || true
+                attempt=$((attempt + 1))
+                continue
+            fi
+            echo "⏭️  Non-interactive mode: skipping commit. The project is generated; to finish by hand run:"
+            echo "   git add ."
+            echo "   git commit -m \"Initial commit\""
+            return 0
+        fi
+
+        if [ $attempt -lt $max_attempts ]; then
+            echo "Would you like to:"
+            echo "1) Fix the issues and retry"
+            echo "2) Skip this commit and handle manually later"
+            echo "3) Force commit (not recommended)"
+            echo ""
+            read -p "Choose option (1/2/3): " -n 1 -r choice
+            echo ""
+
+            case $choice in
+                1)
+                    echo "Please fix the issues above and press Enter to retry..."
+                    read -r
+                    ;;
+                2)
+                    echo "⏭️  Skipping commit. You can run 'git commit -m \"Initial commit\"' manually later."
+                    return 0
+                    ;;
+                3)
+                    echo "⚠️  Force committing (bypassing pre-commit hooks)..."
+                    git commit -m "Initial commit" --no-verify
+                    echo "✅ Force commit successful!"
+                    return 0
+                    ;;
+                *)
+                    echo "Invalid option. Retrying..."
+                    ;;
+            esac
+        else
+            echo "❌ All attempts failed. Please fix the issues manually and run:"
+            echo "   git add ."
+            echo "   git commit -m \"Initial commit\""
+            return 1
+        fi
+
+        attempt=$((attempt + 1))
     done
 }
 
