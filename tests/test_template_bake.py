@@ -105,3 +105,22 @@ def test_baked_pre_commit_excludes_vendored_agents_from_ruff(
     assert {hook["id"] for hook in ruff_hooks} == {"ruff-check", "ruff-format"}
     for hook in ruff_hooks:
         assert hook["exclude"] == r"^\.agents/"
+
+
+def test_baked_workflows_pass_actionlint(baked_project: Path) -> None:
+    """The baked GitHub Actions workflows compile and lint.
+
+    GitHub expressions only accept single-quoted strings, so a double-quoted
+    one makes the whole workflow fail to start. actionlint catches that and
+    outdated action versions.
+    """
+    import shutil
+    import subprocess
+
+    actionlint = shutil.which("actionlint")
+    if actionlint is None:  # pragma: no cover - installed in CI, optional locally
+        pytest.skip("actionlint is not installed")
+    workflows = sorted((baked_project / ".github" / "workflows").glob("*.y*ml"))
+    assert workflows, "no workflows were baked"
+    result = subprocess.run([actionlint, "-no-color", *map(str, workflows)], cwd=baked_project, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr

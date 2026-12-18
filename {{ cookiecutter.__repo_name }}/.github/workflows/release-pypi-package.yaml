@@ -55,7 +55,7 @@ env:
 jobs:
   deploy-package:
     runs-on: ubuntu-latest
-    name: {{ '${{ github.event_name == "pull_request" && "(Dry Run) " || "" }}' }}Publish Python Package to PyPI
+    name: {{ "${{ github.event_name == 'pull_request' && '(Dry Run) ' || '' }}" }}Publish Python Package to PyPI
     permissions:
       id-token: write
       contents: write
@@ -83,18 +83,18 @@ jobs:
         with:
           pixi-version: latest
           cache: true
-          cache-write: {{ '${{ github.event_name == "push" }}' }}
+          cache-write: {{ "${{ github.event_name == 'push' }}" }}
 
       - name: Set version name
-        run: echo "VERSION_NAME={{ '${{ github.event.inputs.version_name || env.DEFAULT_VERSION_NAME }}' }}" >> $GITHUB_ENV
+        run: echo "VERSION_NAME={{ "${{ github.event.inputs.version_name || env.DEFAULT_VERSION_NAME }}" }}" >> "$GITHUB_ENV"
 
       - name: Get current version
-        run: echo "current_version=$(uv version --short)" >> $GITHUB_ENV
+        run: echo "current_version=$(uv version --short)" >> "$GITHUB_ENV"
 
       - name: Calculate new version number
         run: |
-          CURRENT="{{ '${{ env.current_version }}' }}"
-          BUMP_TYPE="{{ '${{ env.VERSION_NAME }}' }}"
+          CURRENT="{{ "${{ env.current_version }}" }}"
+          BUMP_TYPE="{{ "${{ env.VERSION_NAME }}" }}"
           IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
           case "$BUMP_TYPE" in
             major)
@@ -114,16 +114,16 @@ jobs:
               exit 1
               ;;
           esac
-          echo "version_number=$NEW_VERSION" >> $GITHUB_ENV
+          echo "version_number=$NEW_VERSION" >> "$GITHUB_ENV"
           echo "Current version: $CURRENT"
           echo "Bump type: $BUMP_TYPE"
           echo "New version: $NEW_VERSION"
 
       - name: Display version information
         run: |
-          echo "version_name: {{ '${{ env.VERSION_NAME }}' }}"
-          echo "current_version: {{ '${{ env.current_version }}' }}"
-          echo "new_version: {{ '${{ env.version_number }}' }}"
+          echo "version_name: {{ "${{ env.VERSION_NAME }}" }}"
+          echo "current_version: {{ "${{ env.current_version }}" }}"
+          echo "new_version: {{ "${{ env.version_number }}" }}"
 
       - name: Ensure repo status is clean
         run: git status
@@ -134,34 +134,34 @@ jobs:
           git config user.email github-actions@github.com
 
       - name: Bump version with uv
-        run: uv version --frozen --bump {{ '${{ env.VERSION_NAME }}' }}
+        run: uv version --frozen --bump {{ "${{ env.VERSION_NAME }}" }}
 
       - name: Commit version bump
         run: |
           git add pyproject.toml
-          git commit -m "Bump version to {{ '${{ env.version_number }}' }}"
+          git commit -m "Bump version to {{ "${{ env.version_number }}" }}"
 
       - name: Create version tag
-        run: git tag -a "v{{ '${{ env.version_number }}' }}" -m "Release version {{ '${{ env.version_number }}' }}"
+        run: git tag -a "v{{ "${{ env.version_number }}" }}" -m "Release version {{ "${{ env.version_number }}" }}"
 
       # --- BUILD & VERIFY (no external side effects) ---
 
       - name: Write release notes
-        if: {{ '${{ github.event_name != "pull_request" }}' }}
+        if: {{ "${{ github.event_name != 'pull_request' }}" }}
         env:
-          OPENAI_API_KEY: {{ '${{ secrets.OPENAI_API_KEY }}' }}
+          OPENAI_API_KEY: {{ "${{ secrets.OPENAI_API_KEY }}" }}
         run: |
           uv tool install llamabot[cli] --python 3.12 --python-preference only-managed --force
-          llamabot configure default-model --model-name="{{ '${{ secrets.DEFAULT_LANGUAGE_MODEL }}' }}"
+          llamabot configure default-model --model-name="{{ "${{ secrets.DEFAULT_LANGUAGE_MODEL }}" }}"
           llamabot git write-release-notes
 
       - name: Commit release notes
-        if: {{ '${{ github.event_name != "pull_request" }}' }}
+        if: {{ "${{ github.event_name != 'pull_request' }}" }}
         run: |
           uv tool install pre-commit
           pre-commit run --all-files || pre-commit run --all-files
           git add .
-          git commit -m "Add release notes for {{ '${{ env.version_number }}' }}"
+          git commit -m "Add release notes for {{ "${{ env.version_number }}" }}"
 
       - name: Build package
         run: uv build --sdist --wheel
@@ -169,27 +169,27 @@ jobs:
       # --- PRE-FLIGHT CHECK ---
 
       - name: Check if version already exists on PyPI
-        if: {{ '${{ github.event_name != "pull_request" }}' }}
+        if: {{ "${{ github.event_name != 'pull_request' }}" }}
         run: |
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "https://pypi.org/pypi/{{ cookiecutter.__package_name }}/{{ '${{ env.version_number }}' }}/json")
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "https://pypi.org/pypi/{{ cookiecutter.__package_name }}/{{ "${{ env.version_number }}" }}/json")
           if [ "$HTTP_CODE" == "200" ]; then
-            echo "::error::Version {{ '${{ env.version_number }}' }} already exists on PyPI. Cannot re-release."
+            echo "::error::Version {{ "${{ env.version_number }}" }} already exists on PyPI. Cannot re-release."
             exit 1
           fi
-          echo "Version {{ '${{ env.version_number }}' }} does not exist on PyPI"
+          echo "Version {{ "${{ env.version_number }}" }} does not exist on PyPI"
 
       # --- MUTATIONS (ordered by reversibility: most reversible first) ---
 
       - name: Capture pre-push state
-        if: {{ '${{ github.event_name != "pull_request" }}' }}
+        if: {{ "${{ github.event_name != 'pull_request' }}" }}
         id: pre_push_state
         run: |
           git fetch origin main
-          echo "sha=$(git rev-parse origin/main)" >> $GITHUB_OUTPUT
+          echo "sha=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
           echo "Pre-push origin/main SHA: $(git rev-parse origin/main)"
 
       - name: Rebase on origin/main and retag
-        if: {{ '${{ github.event_name != "pull_request" }}' }}
+        if: {{ "${{ github.event_name != 'pull_request' }}" }}
         id: rebase
         run: |
           if ! git rebase origin/main; then
@@ -198,53 +198,53 @@ jobs:
             git log --oneline -5
             exit 1
           fi
-          git tag -d "v{{ '${{ env.version_number }}' }}" || true
-          git tag -a "v{{ '${{ env.version_number }}' }}" -m "Release version {{ '${{ env.version_number }}' }}"
+          git tag -d "v{{ "${{ env.version_number }}" }}" || true
+          git tag -a "v{{ "${{ env.version_number }}" }}" -m "Release version {{ "${{ env.version_number }}" }}"
 
       - name: Atomic push (branch + tag)
-        if: {{ '${{ github.event_name != "pull_request" }}' }}
+        if: {{ "${{ github.event_name != 'pull_request' }}" }}
         id: git_push
-        run: git push --atomic origin main "refs/tags/v{{ '${{ env.version_number }}' }}"
+        run: git push --atomic origin main "refs/tags/v{{ "${{ env.version_number }}" }}"
 
       - name: Create release in GitHub repo
-        if: {{ '${{ github.event_name != "pull_request" }}' }}
+        if: {{ "${{ github.event_name != 'pull_request' }}" }}
         id: create_release
         uses: ncipollo/release-action@v1
         with:
-          bodyFile: "docs/releases/v{{ '${{ env.version_number }}' }}.md"
-          token: {{ '${{ secrets.GITHUB_TOKEN }}' }}
-          tag: v{{ '${{ env.version_number }}' }}
+          bodyFile: "docs/releases/v{{ "${{ env.version_number }}" }}.md"
+          token: {{ "${{ secrets.GITHUB_TOKEN }}" }}
+          tag: v{{ "${{ env.version_number }}" }}
 
       - name: Publish package (trusted publishing)
-        if: {{ '${{ github.event_name != "pull_request" }}' }}
+        if: {{ "${{ github.event_name != 'pull_request' }}" }}
         id: pypi_publish
         run: uv publish --trusted-publishing always
 
       - name: Ensure complete
-        if: {{ '${{ github.event_name != "pull_request" }}' }}
+        if: {{ "${{ github.event_name != 'pull_request' }}" }}
         run: echo "Auto-release complete!"
 
       # --- ROLLBACK (runs on any failure during mutation steps) ---
 
       - name: Rollback on failure
-        if: {{ '${{ failure() && github.event_name != "pull_request" }}' }}
+        if: {{ "${{ failure() && github.event_name != 'pull_request' }}" }}
         run: |
           echo "::error::Release failed! Attempting automatic rollback..."
-          VERSION="v{{ '${{ env.version_number }}' }}"
-          PRE_PUSH_SHA="{{ '${{ steps.pre_push_state.outputs.sha }}' }}"
+          VERSION="v{{ "${{ env.version_number }}" }}"
+          PRE_PUSH_SHA="{{ "${{ steps.pre_push_state.outputs.sha }}" }}"
 
-          if [ "{{ '${{ steps.create_release.outcome }}' }}" == "success" ]; then
+          if [ "{{ "${{ steps.create_release.outcome }}" }}" == "success" ]; then
             echo "Rolling back: deleting GitHub release $VERSION..."
             gh release delete "$VERSION" --yes || echo "::warning::Failed to delete GitHub release"
           fi
 
-          if [ "{{ '${{ steps.git_push.outcome }}' }}" == "success" ]; then
+          if [ "{{ "${{ steps.git_push.outcome }}" }}" == "success" ]; then
             echo "Rolling back: removing tag and force-pushing main to $PRE_PUSH_SHA..."
             git push --delete origin "$VERSION" 2>/dev/null || echo "::warning::Failed to delete remote tag"
             git push --force origin "$PRE_PUSH_SHA:refs/heads/main" || echo "::warning::Failed to force-push main"
           fi
 
-          if [ "{{ '${{ steps.pypi_publish.outcome }}' }}" == "success" ]; then
+          if [ "{{ "${{ steps.pypi_publish.outcome }}" }}" == "success" ]; then
             echo "::error::CRITICAL: PyPI upload succeeded before failure. $VERSION is permanently on PyPI and cannot be removed. You may need to yank it."
           fi
 
