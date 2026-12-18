@@ -83,3 +83,25 @@ def test_baked_pyproject_metadata(baked_project: Path) -> None:
 def test_baked_project_has_no_jinja_leaks(baked_project: Path) -> None:
     """Rendered sources do not contain raw Jinja markers."""
     _assert_no_jinja_leaks(baked_project)
+
+
+def test_baked_pre_commit_excludes_vendored_agents_from_ruff(
+    baked_project: Path,
+) -> None:
+    """Ruff hooks skip `.agents/`, which is a vendored skill (see skills-lock.json).
+
+    Ruff 0.17 started formatting Python code blocks in Markdown, which rewrote
+    the vendored skill docs in every new project and made the first commit fail.
+    """
+    import yaml
+
+    config = yaml.safe_load((baked_project / ".pre-commit-config.yaml").read_text())
+    ruff_hooks = [
+        hook
+        for repo in config["repos"]
+        if "ruff" in repo.get("repo", "")
+        for hook in repo["hooks"]
+    ]
+    assert {hook["id"] for hook in ruff_hooks} == {"ruff-check", "ruff-format"}
+    for hook in ruff_hooks:
+        assert hook["exclude"] == r"^\.agents/"
